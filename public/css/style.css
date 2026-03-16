@@ -1,0 +1,1515 @@
+/* =============================================
+   SmartPhoto & Watches — Global Stylesheet
+   ============================================= */
+
+/* --- Google Fonts (loaded in HTML <head>) ---
+   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+*/
+
+/* ---------- CSS Custom Properties ---------- */
+:root {
+    --color-primary: #2563eb;
+    --color-primary-hover: #1d4ed8;
+    --color-primary-light: #dbeafe;
+    --color-accent: #0ea5e9;
+    --color-dark: #1e293b;
+    --color-dark-hover: #334155;
+    --color-dark-border: #334155;
+    --color-bg: #f1f5f9;
+    --color-surface: #ffffff;
+    --color-text: #334155;
+    --color-text-muted: #64748b;
+    --color-text-light: #94a3b8;
+    --color-border: #e2e8f0;
+    --color-border-light: #f1f5f9;
+    --color-success: #10b981;
+    --color-success-hover: #059669;
+    --color-danger: #ef4444;
+    --color-danger-hover: #dc2626;
+    --color-warning: #f59e0b;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
+    --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+
+    --radius-sm: 6px;
+    --radius: 10px;
+    --radius-lg: 14px;
+
+    --sidebar-width: 240px;
+    --transition: 0.2s ease;
+}
+
+/* ---------- Reset & Base ---------- */
+*,
+*::before,
+*::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 14px;
+    color: var(--color-text);
+    background-color: var(--color-bg);
+    display: flex;
+    min-height: 100vh;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- Sidebar ---------- */
+.sidebar {
+    width: var(--sidebar-width);
+    background: linear-gradient(180deg, #0f172a 0%, var(--color-dark) 100%);
+    color: #fff;
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100vh;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.sidebar-header {
+    padding: 28px 20px 24px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    text-align: center;
+}
+
+.sidebar-header h2 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    line-height: 1.4;
+    color: #fff;
+}
+
+.sidebar-menu {
+    padding: 12px 0;
+    flex: 1;
+}
+
+.sidebar-menu a {
+    display: flex;
+    align-items: center;
+    padding: 12px 24px;
+    color: rgba(255, 255, 255, 0.65);
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 500;
+    transition: all var(--transition);
+    border-left: 3px solid transparent;
+    margin: 2px 0;
+}
+
+.sidebar-menu a:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #fff;
+    border-left-color: rgba(255, 255, 255, 0.2);
+}
+
+.sidebar-menu a.active {
+    background-color: rgba(37, 99, 235, 0.2);
+    color: #fff;
+    border-left-color: var(--color-primary);
+    font-weight: 600;
+}
+
+/* ---------- Main Layout ---------- */
+.main-content {
+    flex: 1;
+    margin-left: var(--sidebar-width);
+    padding: 24px;
+    min-height: 100vh;
+}
+
+/* ---------- Page Header ---------- */
+.header {
+    background-color: var(--color-surface);
+    padding: 20px 24px;
+    margin-bottom: 24px;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+
+.header h1 {
+    color: var(--color-dark);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+}
+
+/* ---------- Cards / Containers ---------- */
+.card {
+    background-color: var(--color-surface);
+    padding: 24px;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+
+.form-container {
+    background-color: var(--color-surface);
+    padding: 24px;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    margin-bottom: 20px;
+}
+
+.section-title {
+    margin-bottom: 16px;
+    color: var(--color-dark);
+    font-size: 15px;
+    font-weight: 600;
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--color-primary);
+}
+
+/* ---------- Stats Cards ---------- */
+.stats-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.stat-card {
+    background: var(--color-surface);
+    padding: 20px 24px;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    border-left: 4px solid var(--color-primary);
+}
+
+.stat-card h3 {
+    color: var(--color-text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+}
+
+.stat-card .amount {
+    color: var(--color-dark);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+}
+
+.stat-card .payment-breakdown {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border);
+    font-size: 13px;
+}
+
+.stat-card .payment-method {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    color: var(--color-text-muted);
+}
+
+.stat-card .payment-method span:first-child {
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+/* ---------- Filter Bar ---------- */
+.filter-container {
+    background-color: var(--color-surface);
+    padding: 16px 20px;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    margin-bottom: 20px;
+}
+
+.filter-form {
+    display: flex;
+    gap: 16px;
+    align-items: flex-end;
+}
+
+.filter-btn {
+    background-color: var(--color-primary);
+    color: #fff;
+    padding: 9px 20px;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    height: 38px;
+    transition: background-color var(--transition);
+}
+
+.filter-btn:hover {
+    background-color: var(--color-primary-hover);
+}
+
+/* ---------- Form Controls ---------- */
+.form-group {
+    margin-bottom: 14px;
+}
+
+.filter-form .form-group {
+    flex: 1;
+    margin-bottom: 0;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--color-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.form-group input,
+.form-group select,
+.form-group textarea {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-family: inherit;
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    transition: border-color var(--transition), box-shadow var(--transition);
+    height: 38px;
+}
+
+.form-group textarea {
+    height: auto;
+    min-height: 72px;
+    resize: vertical;
+}
+
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 9px 18px;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all var(--transition);
+    text-decoration: none;
+    line-height: 1.4;
+    gap: 6px;
+}
+
+.btn:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+}
+
+.btn:active {
+    transform: translateY(0);
+}
+
+.btn-primary {
+    background-color: var(--color-primary);
+    color: #fff;
+}
+
+.btn-primary:hover {
+    background-color: var(--color-primary-hover);
+}
+
+.btn-success {
+    background-color: var(--color-success);
+    color: #fff;
+}
+
+.btn-success:hover {
+    background-color: var(--color-success-hover);
+}
+
+.btn-danger {
+    background-color: var(--color-danger);
+    color: #fff;
+}
+
+.btn-danger:hover {
+    background-color: var(--color-danger-hover);
+}
+
+.btn-secondary {
+    background-color: #64748b;
+    color: #fff;
+}
+
+.btn-secondary:hover {
+    background-color: #475569;
+}
+
+.btn-dark {
+    background-color: var(--color-dark);
+    color: #fff;
+}
+
+.btn-dark:hover {
+    background-color: var(--color-dark-hover);
+}
+
+.btn-sm {
+    padding: 6px 14px;
+    font-size: 12px;
+}
+
+/* Legacy button classes (backward compat) */
+button[type="submit"],
+.submit-btn {
+    background-color: var(--color-primary);
+    color: #fff;
+    padding: 10px 22px;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    font-family: inherit;
+    transition: all var(--transition);
+}
+
+button[type="submit"]:hover,
+.submit-btn:hover {
+    background-color: var(--color-primary-hover);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+}
+
+.add-product {
+    background-color: var(--color-success);
+    color: #fff;
+    padding: 10px 22px;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    font-family: inherit;
+    transition: all var(--transition);
+}
+
+.add-product:hover {
+    background-color: var(--color-success-hover);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+}
+
+.add-order {
+    background-color: var(--color-primary);
+    color: #fff;
+    padding: 10px 22px;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    font-family: inherit;
+    margin-left: 10px;
+    transition: all var(--transition);
+}
+
+.add-order:hover {
+    background-color: var(--color-primary-hover);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+}
+
+.view-btn {
+    background-color: var(--color-primary);
+    color: #fff;
+    padding: 6px 14px;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    transition: all var(--transition);
+}
+
+.view-btn:hover {
+    background-color: var(--color-primary-hover);
+    transform: translateY(-1px);
+}
+
+.delete-btn {
+    background-color: var(--color-danger);
+    color: #fff;
+    padding: 6px 14px;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+    margin-left: 8px;
+    transition: all var(--transition);
+}
+
+.delete-btn:hover {
+    background-color: var(--color-danger-hover);
+    transform: translateY(-1px);
+}
+
+.edit-btn,
+.save-btn {
+    background-color: var(--color-primary);
+    color: #fff;
+    padding: 6px 14px;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+    margin-right: 6px;
+    transition: all var(--transition);
+}
+
+.edit-btn:hover,
+.save-btn:hover {
+    background-color: var(--color-primary-hover);
+    transform: translateY(-1px);
+}
+
+.remove-btn {
+    background-color: var(--color-danger);
+    color: #fff;
+    padding: 6px 14px;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+    transition: all var(--transition);
+}
+
+.remove-btn:hover {
+    background-color: var(--color-danger-hover);
+    transform: translateY(-1px);
+}
+
+.remove-product {
+    color: var(--color-danger);
+    cursor: pointer;
+    border: none;
+    background: none;
+    padding: 4px 10px;
+    font-size: 13px;
+    font-weight: 500;
+    transition: color var(--transition);
+}
+
+.remove-product:hover {
+    color: var(--color-danger-hover);
+}
+
+.back-btn {
+    background-color: #64748b;
+    color: #fff;
+    padding: 8px 18px;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    transition: all var(--transition);
+    margin-bottom: 20px;
+}
+
+.back-btn:hover {
+    background-color: #475569;
+    transform: translateY(-1px);
+}
+
+.print-btn {
+    background-color: var(--color-success);
+    color: #fff;
+    padding: 10px 22px;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    transition: all var(--transition);
+}
+
+.print-btn:hover {
+    background-color: var(--color-success-hover);
+    transform: translateY(-1px);
+}
+
+/* ---------- Tables ---------- */
+.data-table,
+.product-list {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.data-table th,
+.product-list th {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-weight: 600;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 12px 16px;
+    text-align: left;
+    border-bottom: 2px solid var(--color-border);
+}
+
+.data-table td,
+.product-list td {
+    padding: 12px 16px;
+    text-align: left;
+    border-bottom: 1px solid var(--color-border-light);
+    vertical-align: middle;
+    color: var(--color-text);
+}
+
+.data-table tr:hover,
+.product-list tr:hover {
+    background-color: rgba(241, 245, 249, 0.5);
+}
+
+.data-table tr:last-child td,
+.product-list tr:last-child td {
+    border-bottom: none;
+}
+
+.total-row {
+    background-color: var(--color-bg);
+}
+
+.total-row td {
+    font-weight: 600;
+    border-top: 2px solid var(--color-border);
+}
+
+/* ---------- Form Container (Split Layout) ---------- */
+.form-container-split {
+    display: flex;
+    gap: 20px;
+}
+
+.product-form-section {
+    flex: 4;
+    background-color: var(--color-surface);
+    padding: 24px;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+
+.product-list-section {
+    flex: 6;
+    background-color: var(--color-surface);
+    padding: 24px;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+
+.total-section {
+    margin-top: 20px;
+    text-align: right;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--color-dark);
+    letter-spacing: -0.3px;
+}
+
+.action-buttons {
+    margin-top: 20px;
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+}
+
+/* ---------- Tabs ---------- */
+.nav-tabs {
+    display: flex;
+    margin-bottom: 20px;
+    background: var(--color-surface);
+    padding: 6px;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    gap: 4px;
+}
+
+.nav-tab {
+    padding: 10px 20px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    transition: all var(--transition);
+}
+
+.nav-tab:hover {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+}
+
+.nav-tab.active {
+    background-color: var(--color-primary);
+    color: #fff;
+    font-weight: 600;
+}
+
+.tab-content {
+    display: none;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+/* ---------- Split Container (Grid) ---------- */
+.split-container {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 20px;
+}
+
+.list-container {
+    background-color: var(--color-surface);
+    padding: 24px;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+
+/* ---------- Filter Section (Products) ---------- */
+.filter-section {
+    margin-bottom: 16px;
+}
+
+.filter-section select {
+    padding: 8px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-family: inherit;
+    min-width: 200px;
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.filter-section select:focus {
+    border-color: var(--color-primary);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+/* ---------- Edit Inline ---------- */
+.edit-input {
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-family: inherit;
+}
+
+.button-group {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.action-buttons-cell {
+    text-align: right;
+}
+
+/* ---------- Modal ---------- */
+.modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow-y: auto;
+}
+
+.modal-content {
+    background-color: var(--color-surface);
+    padding: 32px;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    width: 420px;
+    max-width: 90%;
+    position: relative;
+    animation: modalFadeIn 0.25s ease-out;
+}
+
+.modal-content h3 {
+    text-align: center;
+    color: var(--color-dark);
+    margin-bottom: 24px;
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.close-modal {
+    position: absolute;
+    right: 16px;
+    top: 16px;
+    font-size: 22px;
+    color: var(--color-text-light);
+    cursor: pointer;
+    transition: color var(--transition);
+    line-height: 1;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+}
+
+.close-modal:hover {
+    color: var(--color-text);
+    background-color: var(--color-bg);
+}
+
+@keyframes modalFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-12px) scale(0.97);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* ---------- Quick Add ---------- */
+.quick-add-section {
+    margin-bottom: 16px;
+}
+
+.quick-add-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.quick-add-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.quick-add-manage-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 16px;
+    color: var(--color-text-muted);
+    padding: 2px 6px;
+    border-radius: 4px;
+    transition: all 0.2s;
+}
+
+.quick-add-manage-btn:hover {
+    color: var(--color-primary);
+    background-color: var(--color-primary-light);
+}
+
+.quick-add-buttons {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.quick-add-btn {
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 500;
+    border: 1px solid var(--color-border);
+    border-radius: 20px;
+    background: var(--color-primary-light);
+    color: var(--color-primary);
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: inherit;
+}
+
+.quick-add-btn:hover {
+    background-color: var(--color-primary);
+    color: #fff;
+    transform: translateY(-1px);
+}
+
+.quick-add-empty {
+    font-size: 12px;
+    color: var(--color-text-muted);
+}
+
+/* ---------- Manage Modal Extended ---------- */
+.modal-section-label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text-muted);
+}
+
+.qp-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.qp-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+}
+
+.qp-item-label {
+    font-weight: 500;
+    font-size: 14px;
+}
+
+.qp-item-details {
+    font-size: 12px;
+    color: var(--color-text-muted);
+    display: block;
+}
+
+.qp-remove-btn {
+    background: none;
+    border: none;
+    color: var(--color-danger);
+    cursor: pointer;
+    font-size: 18px;
+    padding: 0 4px;
+    font-weight: bold;
+}
+
+.qp-remove-btn:hover {
+    background-color: rgba(239, 68, 68, 0.1);
+    border-radius: 4px;
+}
+
+.add-shortcut-section {
+    border-top: 1px solid var(--color-border);
+    padding-top: 16px;
+}
+
+.modal-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    overflow: hidden;
+}
+
+.modal-input {
+    padding: 8px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: inherit;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    transition: border-color var(--transition);
+}
+
+.modal-input:focus {
+    border-color: var(--color-primary);
+    outline: none;
+}
+
+/* ---------- Payment Modal ---------- */
+.payment-options {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+}
+
+.payment-option {
+    background-color: var(--color-bg);
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius);
+    padding: 24px 20px;
+    width: 130px;
+    text-align: center;
+    cursor: pointer;
+    transition: all var(--transition);
+}
+
+.payment-option:hover {
+    border-color: var(--color-primary);
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-md);
+    background-color: var(--color-primary-light);
+}
+
+.payment-icon {
+    font-size: 2.5em;
+    margin-bottom: 10px;
+}
+
+.payment-label {
+    color: var(--color-text);
+    font-weight: 600;
+    font-size: 14px;
+}
+
+/* ---------- Sub Options ---------- */
+.sub-options {
+    margin-left: 16px;
+    margin-top: 8px;
+    padding: 12px;
+    background: var(--color-bg);
+    border-radius: var(--radius-sm);
+}
+
+.hidden {
+    display: none;
+}
+
+/* ---------- Order Info (Order Details Page) ---------- */
+.order-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.order-info .order-date,
+.order-info .payment-method {
+    color: var(--color-text-muted);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+/* ---------- Receipt Modal (Order Details) ---------- */
+.receipt-modal .modal-content {
+    font-family: 'Courier New', monospace;
+    width: 700px;
+    max-width: 95%;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 24px;
+    line-height: 1.6;
+}
+
+.receipt-header {
+    text-align: center;
+    margin-bottom: 25px;
+    padding-bottom: 15px;
+    border-bottom: 1px dashed #000;
+}
+
+.shop-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 10px;
+}
+
+.receipt-header img {
+    width: 40px;
+    height: auto;
+    margin-right: 10px;
+}
+
+.receipt-header h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: bold;
+}
+
+.receipt-header p {
+    margin: 3px 0;
+    font-size: 13px;
+}
+
+.order-id {
+    font-size: 14px;
+    margin-top: 10px;
+    font-weight: bold;
+}
+
+.receipt-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 20px 0;
+    font-size: 13px;
+}
+
+.receipt-table th {
+    border-bottom: 1px dashed #000;
+    padding: 6px 10px;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.receipt-table td {
+    padding: 6px 10px;
+    text-align: left;
+    vertical-align: top;
+}
+
+.receipt-table .category-col {
+    width: 12%;
+}
+
+.receipt-table .type-col {
+    width: 35%;
+}
+
+.receipt-table .qty-col {
+    width: 8%;
+    text-align: center;
+}
+
+.receipt-table .remarks-col {
+    width: 30%;
+}
+
+.receipt-table .price-col {
+    width: 15%;
+    text-align: right;
+}
+
+.receipt-total {
+    margin-top: 20px;
+    padding: 15px 12px;
+    border-top: 1px dashed #000;
+    font-weight: bold;
+    display: flex;
+    justify-content: flex-end;
+    font-size: 16px;
+}
+
+.receipt-total span {
+    min-width: 150px;
+    text-align: right;
+}
+
+.receipt-footer {
+    text-align: center;
+    margin-top: 25px;
+    padding-top: 15px;
+    border-top: 1px dashed #000;
+    font-size: 12px;
+}
+
+.receipt-footer p {
+    margin: 3px 0;
+}
+
+.receipt-actions {
+    position: sticky;
+    bottom: 0;
+    background-color: var(--color-surface);
+    padding: 16px 0;
+    margin-top: 16px;
+    border-top: 1px solid var(--color-border);
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+}
+
+.print-receipt-btn,
+.download-receipt-btn {
+    background-color: var(--color-dark);
+    color: #fff;
+    border: none;
+    padding: 10px 22px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: var(--radius-sm);
+    transition: background-color var(--transition);
+    flex: 1;
+    font-family: inherit;
+}
+
+.print-receipt-btn:hover,
+.download-receipt-btn:hover {
+    background-color: var(--color-dark-hover);
+}
+
+/* ---------- Total Sales Card (Reports) ---------- */
+.total-sales {
+    background: linear-gradient(135deg, var(--color-dark) 0%, #334155 100%);
+    color: #fff;
+    padding: 28px;
+    margin-bottom: 20px;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-md);
+    text-align: center;
+}
+
+.total-label {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.total-amount {
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    color: #fff;
+}
+
+.total-sales .payment-breakdown {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.15);
+    display: flex;
+    justify-content: center;
+    gap: 32px;
+}
+
+.payment-method-sales {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.total-sales .payment-label {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.total-sales .payment-amount {
+    color: #fff;
+    font-weight: 700;
+    font-size: 16px;
+}
+
+.total-sales .payment-percentage {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 13px;
+}
+
+/* ---------- Download Button (Reports) ---------- */
+.download-container {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 1000;
+}
+
+.download-btn {
+    background-color: var(--color-danger);
+    color: #fff;
+    padding: 12px 24px;
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: all var(--transition);
+    box-shadow: var(--shadow-lg);
+}
+
+.download-btn:hover {
+    background-color: var(--color-danger-hover);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(239, 68, 68, 0.3);
+}
+
+.download-btn:active {
+    transform: translateY(0);
+}
+
+/* ---------- Section Header (Collapsible) ---------- */
+.section-header {
+    cursor: pointer;
+    padding: 12px 0;
+    border-radius: var(--radius-sm);
+    transition: opacity var(--transition);
+}
+
+.section-header:hover {
+    opacity: 0.8;
+}
+
+.section-header h2 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-dark);
+}
+
+/* ---------- Daily Section (Reports) ---------- */
+.daily-section {
+    background: var(--color-surface);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    margin-bottom: 20px;
+    overflow: hidden;
+}
+
+.daily-header {
+    background: var(--color-bg);
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--color-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.daily-date {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-dark);
+}
+
+.daily-total-amount {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--color-dark);
+}
+
+.daily-total {
+    background-color: var(--color-bg);
+    border-top: 2px solid var(--color-border);
+}
+
+.daily-total td {
+    padding: 14px 20px;
+    font-weight: 600;
+}
+
+/* ---------- Empty State ---------- */
+.empty-state {
+    text-align: center;
+    color: var(--color-text-muted);
+    padding: 32px 20px;
+    font-size: 13px;
+}
+
+/* ---------- Print Styles ---------- */
+@media print {
+    body * {
+        visibility: hidden;
+    }
+
+    .modal,
+    .modal * {
+        visibility: visible;
+    }
+
+    .modal {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: auto;
+        margin: 0;
+        padding: 0;
+        background: none;
+        backdrop-filter: none;
+    }
+
+    .modal-content {
+        margin: 0 auto;
+        border: none;
+        box-shadow: none;
+    }
+
+    .close-modal,
+    .receipt-actions,
+    .no-print {
+        display: none !important;
+    }
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1024px) {
+    .form-container-split {
+        flex-direction: column;
+    }
+
+    .product-form-section,
+    .product-list-section {
+        width: 100%;
+    }
+
+    .split-container {
+        grid-template-columns: 1fr;
+    }
+
+    .stats-container {
+        grid-template-columns: 1fr;
+    }
+
+    .filter-form {
+        flex-direction: column;
+    }
+
+    .download-container {
+        position: static;
+        margin-top: 20px;
+        margin-bottom: 20px;
+    }
+
+    .download-btn {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+@media (max-width: 768px) {
+    .sidebar {
+        width: 100%;
+        height: auto;
+        position: relative;
+        flex-direction: row;
+    }
+
+    .main-content {
+        margin-left: 0;
+        padding: 16px;
+    }
+
+    .nav-tabs {
+        flex-wrap: wrap;
+    }
+
+    .nav-tab {
+        flex: 1;
+        text-align: center;
+        min-width: 120px;
+    }
+
+    .data-table,
+    .product-list {
+        display: block;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+
+    .payment-options {
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .payment-option {
+        width: 100%;
+        max-width: 200px;
+    }
+
+    .total-sales .payment-breakdown {
+        flex-direction: column;
+        gap: 12px;
+        align-items: center;
+    }
+}
+
+/* Reports Dashboard */
+.charts-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 20px;
+    margin-bottom: 20px;
+}
+
+.charts-row {
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 30px;
+}
+
+.chart-card {
+    background: white;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: var(--shadow-sm);
+    border: 1px solid var(--color-border);
+    height: 320px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 300px;
+    max-width: 500px;
+    /* Prevent them from getting too wide */
+}
+
+/* Sales Trend specific style */
+#salesTrendCard {
+    max-width: none;
+    /* Allow trend chart to be full width */
+}
+
+.chart-card h3 {
+    margin: 0 0 15px 0;
+    font-size: 16px;
+    color: var(--color-text);
+    font-weight: 600;
+}
+
+.chart-container {
+    flex: 1;
+    position: relative;
+    width: 100%;
+    min-height: 0;
+}
