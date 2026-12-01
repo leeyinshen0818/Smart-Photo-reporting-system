@@ -2,9 +2,7 @@
 <html>
 
 <head>
-    <title>Product Management</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/css/style.css">
+    <?php $pageTitle = 'Product Management'; include __DIR__ . '/../partials/head.php'; ?>
 </head>
 
 <body>
@@ -17,10 +15,13 @@
             <h1>Product Management</h1>
         </div>
 
-        <div class="nav-tabs">
-            <div class="nav-tab <?= $activeTab === 'categories' ? 'active' : '' ?>" onclick="switchTab('categories')">
+        <!-- Shown by JavaScript after a Remove: says whether it worked or the item is still in use. -->
+        <div id="removalNotice" class="alert alert-warning" role="status" hidden></div>
+
+        <div class="nav-tabs" role="tablist">
+            <div class="nav-tab <?= $activeTab === 'categories' ? 'active' : '' ?>" onclick="switchTab('categories')" role="tab" tabindex="0" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
                 Categories</div>
-            <div class="nav-tab <?= $activeTab === 'products' ? 'active' : '' ?>" onclick="switchTab('products')">
+            <div class="nav-tab <?= $activeTab === 'products' ? 'active' : '' ?>" onclick="switchTab('products')" role="tab" tabindex="0" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
                 Products</div>
         </div>
 
@@ -31,8 +32,8 @@
                     <div class="section-title">Add Category</div>
                     <form action="/add-category" method="POST">
                         <div class="form-group">
-                            <label>Category Name</label>
-                            <input type="text" name="category_name" required placeholder="Enter category name">
+                            <label for="newCategoryName">Category Name</label>
+                            <input type="text" id="newCategoryName" name="category_name" required placeholder="Enter category name">
                         </div>
                         <button type="submit" class="submit-btn">Add Category</button>
                     </form>
@@ -87,8 +88,8 @@
                     <div class="section-title">Add Product</div>
                     <form action="/add-product" method="POST">
                         <div class="form-group">
-                            <label>Category</label>
-                            <select name="category_id" required>
+                            <label for="newProductCategory">Category</label>
+                            <select id="newProductCategory" name="category_id" required>
                                 <option value="">Select Category</option>
                                 <?php foreach ($categories as $category): ?>
                                     <option value="<?= $category['id'] ?>"><?= htmlspecialchars($category['name']) ?>
@@ -97,12 +98,12 @@
                             </select>
                         </div>
                         <div class="form-group">
-                            <label>Type</label>
-                            <input type="text" name="type" required placeholder="Enter type">
+                            <label for="newProductType">Type</label>
+                            <input type="text" id="newProductType" name="type" required placeholder="Enter type">
                         </div>
                         <div class="form-group">
-                            <label>Sub Type</label>
-                            <input type="text" name="sub_type" placeholder="Enter sub type">
+                            <label for="newProductSubType">Sub Type</label>
+                            <input type="text" id="newProductSubType" name="sub_type" placeholder="Enter sub type">
                         </div>
                         <input type="hidden" name="price" value="0">
                         <button type="submit" class="submit-btn">Add Product</button>
@@ -113,6 +114,7 @@
                     <div class="section-title">Products List</div>
 
                     <div class="filter-section">
+                        <label for="categoryFilter" class="filter-label">Show</label>
                         <select id="categoryFilter" onchange="filterProducts()">
                             <option value="">All Categories</option>
                             <?php foreach ($categories as $category): ?>
@@ -194,17 +196,54 @@
             document.querySelector(`.nav-tab[onclick="switchTab('${tabName}')"]`).classList.add('active');
         }
 
+        // Delete routes accept POST only, so submit a small form instead of navigating.
+        function postTo(url) {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = url;
+            document.body.appendChild(form);
+            form.submit();
+        }
+
+        // Remember what was asked to be removed, so after the page reloads we can say whether it worked.
+        // (The server redirects back to this page either way; an item used in saved sales is kept.)
+        function rememberRemoval(kind, id, label) {
+            try { sessionStorage.setItem('pendingRemoval', JSON.stringify({ kind: kind, id: String(id), label: label })); } catch (e) { }
+        }
+
         function removeProduct(id) {
             if (confirm('Are you sure you want to remove this product? This action cannot be undone.')) {
-                window.location.href = '/remove-product/' + id;
+                const typeEl = document.getElementById('type-' + id);
+                rememberRemoval('product', id, typeEl ? typeEl.textContent.trim() : '');
+                postTo('/remove-product/' + encodeURIComponent(id));
             }
         }
 
         function removeCategory(id) {
-            if (confirm('Are you sure you want to remove this category? All associated products will also be removed. This action cannot be undone.')) {
-                window.location.href = '/remove-category/' + id;
+            if (confirm('Remove this category and its products? A category whose products appear in saved sales cannot be removed. This action cannot be undone.')) {
+                const nameEl = document.getElementById('name-' + id);
+                rememberRemoval('category', id, nameEl ? nameEl.textContent.trim() : '');
+                postTo('/remove-category/' + encodeURIComponent(id));
             }
         }
+
+        // After the reload: if the item is still listed, it was not removed because it is in use.
+        (function showRemovalResult() {
+            let pending = null;
+            try {
+                pending = JSON.parse(sessionStorage.getItem('pendingRemoval') || 'null');
+                sessionStorage.removeItem('pendingRemoval');
+            } catch (e) { }
+            if (!pending) { return; }
+            const stillThere = document.getElementById((pending.kind === 'product' ? 'type-' : 'name-') + pending.id);
+            const notice = document.getElementById('removalNotice');
+            const what = (pending.kind === 'product' ? 'Product' : 'Category') + (pending.label ? ' "' + pending.label + '"' : '');
+            notice.textContent = stillThere
+                ? what + ' was not removed because it is used in saved sales.'
+                : what + ' was removed.';
+            notice.className = 'alert ' + (stillThere ? 'alert-warning' : 'alert-success');
+            notice.hidden = false;
+        })();
 
         function filterProducts() {
             const selectedCategory = document.getElementById('categoryFilter').value;

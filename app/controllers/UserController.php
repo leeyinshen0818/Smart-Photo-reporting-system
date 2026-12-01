@@ -7,6 +7,12 @@ use TCPDF;
 use Exception;
 class UserController extends Controller
 {
+    private const MAX_REMARKS_LENGTH = 500;
+
+    /** Session key holding single-use sale tokens that already created an order. */
+    private const USED_SALE_TOKENS = 'used_sale_tokens';
+    private const MAX_REMEMBERED_SALES = 50;
+
     private $user;
 
     public function __construct()
@@ -16,15 +22,49 @@ class UserController extends Controller
 
     public function index()
     {
+        // Make sure the session cookie exists before the sale is posted, then release the lock.
+        $this->startSession();
+        session_write_close();
+
+        // New single-use token for every load of the sales page; it is only recorded once used.
+        $saleToken = bin2hex(random_bytes(16));
+
+        // Never serve this page from the browser cache (an old copy would carry a used token).
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+
         $categories = $this->user->getCategories();
         $products = $this->user->getProducts();
         $quickProducts = $this->user->getQuickProducts();
-        $this->view('users/index', compact('categories', 'products', 'quickProducts'));
+        $this->view('users/index', compact('categories', 'products', 'quickProducts', 'saleToken'));
     }
 
     public function generateReceipt()
     {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            // Duplicate-save protection. Runs before anything is written. The session stays
+            // locked for the whole request, so a second copy of the same POST waits here
+            // until the first one has finished and recorded its order.
+            $this->startSession();
+            $saleToken = $_POST['sale_token'] ?? '';
+            if (!is_string($saleToken) || !preg_match('/^[a-f0-9]{32}$/', $saleToken)) {
+                $this->showMessage(
+                    409,
+                    'Sale not saved',
+                    'This sales page is out of date. Please open the sales page again and re-enter the sale. Nothing was saved.',
+                    [['/', 'Back to sales page']]
+                );
+            }
+            $saleFingerprint = hash('sha256', serialize([
+                $_POST['products'] ?? null,
+                $_POST['payment_method'] ?? null,
+                $_POST['skip_receipt'] ?? null,
+            ]));
+            $usedSale = $_SESSION[self::USED_SALE_TOKENS][$saleToken] ?? null;
+            if (is_array($usedSale)) {
+                $this->handleRepeatedSale($usedSale, $saleFingerprint); // never inserts; exits
+            }
+
             $products = $_POST['products'] ?? [];
             $paymentMethod = $_POST['payment_method'] ?? 'cash';
             $skipReceipt = isset($_POST['skip_receipt']) && $_POST['skip_receipt'] === '1';
@@ -40,6 +80,9 @@ class UserController extends Controller
             $orderId = $this->user->createOrder($totalPrice, $paymentMethod);
 
             if ($orderId) {
+                // Record the token as used straight away, so a refresh or re-submit cannot insert again.
+                $this->rememberSaleToken($saleToken, (int) $orderId, $saleFingerprint);
+
                 foreach ($products as $product) {
                     $category = $product['category'] ?? '';
                     $quantity = $product['quantity'] ?? 0;
@@ -112,10 +155,268 @@ class UserController extends Controller
         ));
     }
 
+    /**
+     * The same sale token arrived again (refresh, double click, back + resubmit).
+     * Nothing is inserted: show the receipt that was already saved, or explain why not.
+     */
+    private function handleRepeatedSale(array $usedSale, $saleFingerprint)
+    {
+        $orderId = (int) ($usedSale['order_id'] ?? 0);
+        $receiptNo = str_pad((string) $orderId, 6, '0', STR_PAD_LEFT);
+        $links = [['/', 'Back to sales page'], ['/view-order/' . $orderId, 'View receipt #' . $receiptNo]];
+
+        if (!hash_equals((string) ($usedSale['fp'] ?? ''), $saleFingerprint)) {
+            // Different items on an already-used page (for example an old copy of the page).
+            $this->showMessage(
+                409,
+                'Sale not saved',
+                'This sales page was already used for receipt #' . $receiptNo . '. To enter a new sale, open the sales page again and re-enter it. Nothing new was saved.',
+                $links
+            );
+        }
+
+        if (($_POST['skip_receipt'] ?? '') === '1') {
+            header('Location: /');
+            exit;
+        }
+
+        $order = $this->user->getOrderForEdit($orderId);
+        $lines = $order ? $this->user->getOrderDetails($orderId) : [];
+        if (!$order || empty($lines)) {
+            $this->showMessage(
+                200,
+                'Sale already saved',
+                'This sale was already saved as receipt #' . $receiptNo . '. It was not saved again.',
+                $links
+            );
+        }
+
+        $receiptProducts = [];
+        foreach ($lines as $line) {
+            $receiptProducts[] = [
+                'category' => $line['category'],
+                'type' => $line['type'],
+                'sub_type' => $line['sub_type'],
+                'quantity' => $line['quantity'],
+                'price' => $line['price'],
+                'remarks' => (string) ($line['remarks'] ?? ''),
+            ];
+        }
+        $this->view('users/receipt', [
+            'order_id' => $orderId,
+            'products' => $receiptProducts,
+            'total_price' => (float) $order['total_amount'],
+            'payment_method' => $order['payment_method'],
+        ]);
+        exit;
+    }
+
+    private function rememberSaleToken($saleToken, $orderId, $saleFingerprint)
+    {
+        $used = $_SESSION[self::USED_SALE_TOKENS] ?? [];
+        if (!is_array($used)) {
+            $used = [];
+        }
+        $used[$saleToken] = ['order_id' => $orderId, 'fp' => $saleFingerprint, 'at' => time()];
+        if (count($used) > self::MAX_REMEMBERED_SALES) {
+            $used = array_slice($used, -self::MAX_REMEMBERED_SALES, null, true);
+        }
+        $_SESSION[self::USED_SALE_TOKENS] = $used;
+    }
+
+    private function startSession()
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start([
+                'cookie_httponly' => true,
+                'cookie_samesite' => 'Lax',
+                'use_strict_mode' => true,
+            ]);
+        }
+    }
+
+    /**
+     * Show a short message page (no technical details) and stop.
+     *
+     * @param array $links list of [url, label]
+     */
+    private function showMessage($status, $title, $message, array $links = [])
+    {
+        http_response_code($status);
+        $this->view('users/message', compact('title', 'message', 'links'));
+        exit;
+    }
+
     public function viewOrder($orderId)
     {
-        $orderDetails = $this->user->getOrderDetails($orderId);
-        $this->view('users/order_details', compact('orderDetails'));
+        $order = $this->user->getOrderForEdit((int) $orderId);
+        if (!$order) {
+            $this->orderNotFound();
+        }
+        $orderDetails = $this->user->getOrderDetails((int) $orderId);
+        $this->view('users/order_details', compact('orderDetails', 'order'));
+    }
+
+    public function editOrder($orderId)
+    {
+        $order = $this->user->getOrderForEdit((int) $orderId);
+        if (!$order) {
+            $this->orderNotFound();
+        }
+
+        $form = ['payment_method' => $order['payment_method'], 'lines' => []];
+        foreach ($order['lines'] as $line) {
+            $form['lines'][(int) $line['id']] = [
+                'product_id' => (string) ($line['product_id'] ?? ''),
+                'quantity' => (string) $line['quantity'],
+                'price' => (string) $line['price'],
+                'remarks' => (string) ($line['remarks'] ?? ''),
+                'remove' => false,
+            ];
+        }
+
+        $this->renderEditOrder($order, $form, []);
+    }
+
+    public function updateOrder($orderId)
+    {
+        $order = $this->user->getOrderForEdit((int) $orderId);
+        if (!$order) {
+            $this->orderNotFound();
+        }
+        $orderId = (int) $order['id'];
+
+        if (empty($order['lines'])) {
+            // Nothing to edit; the view explains this instead of showing a form.
+            http_response_code(409);
+            $this->renderEditOrder($order, ['payment_method' => $order['payment_method'], 'lines' => []], []);
+            return;
+        }
+
+        $str = function ($value) {
+            return is_string($value) ? trim($value) : '';
+        };
+
+        $validProductIds = [];
+        foreach ($this->user->getProducts() as $product) {
+            $validProductIds[(int) $product['id']] = true;
+        }
+        $existingIds = array_map('intval', array_column($order['lines'], 'id'));
+
+        $errors = [];
+        $paymentMethod = $str($_POST['payment_method'] ?? '');
+        if (!in_array($paymentMethod, ['cash', 'qr'], true)) {
+            $errors[] = 'Payment method must be Cash or QR.';
+        }
+
+        $postedLines = $_POST['lines'] ?? [];
+        if (!is_array($postedLines)) {
+            $postedLines = [];
+        }
+
+        $form = ['payment_method' => $paymentMethod, 'lines' => []];
+        $keep = [];
+        $removeIds = [];
+        $lineNo = 0;
+
+        foreach ($order['lines'] as $line) {
+            $lineNo++;
+            $rid = (int) $line['id'];
+            $posted = $postedLines[$rid] ?? null;
+            if (!is_array($posted)) {
+                $errors[] = 'The form is out of date. Please reload the page.';
+                break;
+            }
+
+            // Remarks: stored multi-line remarks use CRLF, and browsers submit textarea
+            // line breaks as CRLF. If the submitted text equals the stored text after
+            // normalising line breaks, the remarks are "unchanged" and are not written at all.
+            $storedRemarks = (string) ($line['remarks'] ?? '');
+            $postedRemarks = self::toCrlf(is_string($posted['remarks'] ?? null) ? $posted['remarks'] : '');
+            $remarksUnchanged = $postedRemarks === self::toCrlf($storedRemarks);
+
+            $entry = [
+                'product_id' => $str($posted['product_id'] ?? ''),
+                'quantity' => $str($posted['quantity'] ?? ''),
+                'price' => $str($posted['price'] ?? ''),
+                'remarks' => $remarksUnchanged ? $storedRemarks : trim($postedRemarks),
+                'remove' => ($posted['remove'] ?? '') === '1',
+            ];
+            $form['lines'][$rid] = $entry;
+
+            if ($entry['remove']) {
+                $removeIds[] = $rid;
+                continue;
+            }
+
+            if (!ctype_digit($entry['product_id']) || !isset($validProductIds[(int) $entry['product_id']])) {
+                $errors[] = "Line $lineNo: please choose an existing product.";
+            }
+            if (!preg_match('/^\d{1,9}$/', $entry['quantity']) || (int) $entry['quantity'] < 1) {
+                $errors[] = "Line $lineNo: quantity must be a whole number of 1 or more.";
+            }
+            if (!preg_match('/^\d{1,8}(\.\d{1,2})?$/', $entry['price'])) {
+                $errors[] = "Line $lineNo: price must be a number from 0 to 99,999,999.99 with at most 2 decimals.";
+            }
+            if (!$remarksUnchanged) {
+                // Count a line break as one character, as the browser's maxlength does.
+                $countable = str_replace("\r\n", "\n", $entry['remarks']);
+                $remarksLength = function_exists('mb_strlen') ? mb_strlen($countable, 'UTF-8') : strlen($countable);
+                if ($remarksLength > self::MAX_REMARKS_LENGTH) {
+                    $errors[] = "Line $lineNo: remarks must be at most " . self::MAX_REMARKS_LENGTH . ' characters.';
+                }
+            }
+
+            $keep[$rid] = [
+                'product_id' => (int) $entry['product_id'],
+                'quantity' => (int) $entry['quantity'],
+                'price' => $entry['price'],
+                'remarks' => $remarksUnchanged ? null : $entry['remarks'], // null = leave stored remarks untouched
+            ];
+        }
+
+        // Every posted line id must belong to this order.
+        foreach (array_keys($postedLines) as $postedId) {
+            if (!ctype_digit((string) $postedId) || !in_array((int) $postedId, $existingIds, true)) {
+                $errors[] = 'A submitted line does not belong to this order.';
+                break;
+            }
+        }
+
+        if (empty($errors) && count($keep) < 1) {
+            $errors[] = 'At least one line must remain. To remove the whole order, use Delete on the Sales page.';
+        }
+
+        if (empty($errors)) {
+            $saveError = $this->user->updateOrder($orderId, $paymentMethod, $keep, $removeIds);
+            if ($saveError === null) {
+                header('Location: /view-order/' . $orderId);
+                exit;
+            }
+            $errors[] = $saveError;
+        }
+
+        http_response_code(422);
+        $this->renderEditOrder($order, $form, array_values(array_unique($errors)));
+    }
+
+    /** Normalise any line-break style (CRLF, LF, CR) to CRLF, the convention of the stored data. */
+    private static function toCrlf($text)
+    {
+        return preg_replace('/\r\n|\r|\n/', "\r\n", (string) $text);
+    }
+
+    private function renderEditOrder(array $order, array $form, array $errors)
+    {
+        $products = $this->user->getProducts();
+        $this->view('users/edit_order', compact('order', 'form', 'errors', 'products'));
+    }
+
+    private function orderNotFound()
+    {
+        http_response_code(404);
+        echo 'Order not found.';
+        exit;
     }
 
     public function products()
@@ -180,25 +481,33 @@ class UserController extends Controller
 
     public function reports()
     {
-        $reportType = $_GET['report_type'] ?? 'daily';
+        $errorMessage = null;
+        $parsed = $this->parseReportFilters(
+            $_GET['report_type'] ?? 'daily',
+            $_GET['date'] ?? null,
+            $_GET['year'] ?? null,
+            $_GET['month'] ?? null
+        );
+        if ($parsed === null) {
+            $errorMessage = 'The report type or date was not valid, so today\'s daily report is shown instead.';
+            $parsed = ['daily', date('Y-m-d')];
+        }
+        [$reportType, $selectedDate] = $parsed;
 
-        // Handle date selection based on report type
-        if ($reportType == 'monthly') {
-            // Use year and month from GET, or default to current year/month
-            $year = $_GET['year'] ?? date('Y');
-            $month = $_GET['month'] ?? date('m');
-            $selectedDate = $year . '-' . $month . '-01'; // Always use first day of month
-        } else if ($reportType == 'annual') {
-            $year = $_GET['date'] ?? date('Y');
-            $selectedDate = $year . '-01-01'; // Always use first day of year
-        } else {
-            // Daily report
-            $selectedDate = $_GET['date'] ?? date('Y-m-d');
+        // Range check: only periods from the first sale up to the current period can be shown.
+        $range = $this->reportRange($this->user->getSalesPeriods());
+        if (!$this->isInReportRange($reportType, $selectedDate, $range)) {
+            $unit = $reportType === 'monthly' ? 'month' : ($reportType === 'annual' ? 'year' : 'day');
+            $current = $reportType === 'monthly' ? 'this month' : ($reportType === 'annual' ? 'this year' : 'today');
+            $errorMessage = 'There are no sales records for that ' . $unit . '. Records start on '
+                . date('j F Y', strtotime($range['firstDate'])) . ', so ' . $current . ' is shown instead.';
+            $selectedDate = $reportType === 'monthly' ? date('Y-m-01')
+                : ($reportType === 'annual' ? date('Y-01-01') : $range['today']);
         }
 
         // Get daily breakdown for both daily and monthly reports
         if ($reportType == 'daily' || $reportType == 'monthly') {
-            $dailyBreakdown = $this->user->getDailyBreakdown($selectedDate);
+            $dailyBreakdown = $this->user->getDailyBreakdown($selectedDate, $reportType);
         } else {
             $dailyBreakdown = [];
         }
@@ -234,8 +543,107 @@ class UserController extends Controller
             'cashSales' => $cashSales,
             'qrSales' => $qrSales,
             'dailyBreakdown' => $dailyBreakdown,
-            'monthlyTotals' => $monthlyTotals
+            'monthlyTotals' => $monthlyTotals,
+            'errorMessage' => $errorMessage,
+            // Valid periods for the View / Year / Month controls (first sale .. current period).
+            'range' => $range,
         ]);
+    }
+
+    /**
+     * The periods the Reports page may show: from the first day with sales up to today.
+     * With no sales at all, only the current period is valid.
+     *
+     * @param array $periods getSalesPeriods() rows, oldest first
+     * @return array{firstDate: string, today: string, years: int[], months: string[]}
+     *         years: newest first, only years with sales plus the current year;
+     *         months: 'Y-m', newest first, every month from the first month with sales to this month.
+     */
+    private function reportRange(array $periods)
+    {
+        $today = date('Y-m-d');
+        $firstDate = $today;
+        $years = [(int) date('Y') => true];
+        foreach ($periods as $p) {
+            if ($p['first_day'] > $today) {
+                continue; // a sale dated in the future never moves the range
+            }
+            if ($p['first_day'] < $firstDate) {
+                $firstDate = $p['first_day'];
+            }
+            $years[(int) $p['year']] = true;
+        }
+        $years = array_keys($years);
+        rsort($years);
+
+        $months = [];
+        $end = strtotime(date('Y-m-01'));
+        for ($t = strtotime(date('Y-m-01', strtotime($firstDate))); $t <= $end; $t = strtotime('+1 month', $t)) {
+            $months[] = date('Y-m', $t);
+        }
+
+        return ['firstDate' => $firstDate, 'today' => $today, 'years' => $years, 'months' => array_reverse($months)];
+    }
+
+    /** True when the validated period lies between the first sale and the current period. */
+    private function isInReportRange($reportType, $selectedDate, array $range)
+    {
+        switch ($reportType) {
+            case 'monthly':
+                return in_array(substr($selectedDate, 0, 7), $range['months'], true);
+            case 'annual':
+                $year = (int) substr($selectedDate, 0, 4);
+                return $year >= (int) substr($range['firstDate'], 0, 4) && $year <= (int) date('Y');
+            default:
+                return $selectedDate >= $range['firstDate'] && $selectedDate <= $range['today'];
+        }
+    }
+
+    /**
+     * Validate report filters as the Reports page sends them.
+     * daily: date = Y-m-d; monthly: year = YYYY, month = 1..12; annual: date = YYYY or Y-m-d.
+     *
+     * @return array{0: string, 1: string}|null [reportType, Y-m-d] or null when invalid
+     */
+    private function parseReportFilters($reportType, $date, $year = null, $month = null)
+    {
+        switch (is_string($reportType) ? $reportType : '') {
+            case 'daily':
+                $date = $date ?? date('Y-m-d');
+                return $this->isValidYmd($date) ? ['daily', $date] : null;
+
+            case 'monthly':
+                $year = $year ?? date('Y');
+                $month = $month ?? date('m');
+                if (!$this->isValidYear($year) || !is_string($month) || !preg_match('/^(0?[1-9]|1[0-2])$/', $month)) {
+                    return null;
+                }
+                return ['monthly', sprintf('%s-%02d-01', $year, (int) $month)];
+
+            case 'annual':
+                $date = $date ?? date('Y');
+                if ($this->isValidYear($date)) {
+                    return ['annual', $date . '-01-01'];
+                }
+                if ($this->isValidYmd($date)) {
+                    return ['annual', substr($date, 0, 4) . '-01-01'];
+                }
+                return null;
+        }
+        return null;
+    }
+
+    private function isValidYmd($value)
+    {
+        return is_string($value)
+            && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m)
+            && $this->isValidYear($m[1])
+            && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+    }
+
+    private function isValidYear($value)
+    {
+        return is_string($value) && preg_match('/^\d{4}$/', $value) && (int) $value >= 1970 && (int) $value <= 2999;
     }
 
     public function updateCategory()
@@ -311,10 +719,27 @@ class UserController extends Controller
 
     public function downloadReport()
     {
-        require_once('../vendor/autoload.php');
+        // The Reports page posts report_type plus the selected period as Y-m-d
+        // (monthly: first of the month, annual: 1 January).
+        $postedType = $_POST['report_type'] ?? '';
+        $postedDate = $_POST['date'] ?? '';
+        $parsed = null;
+        if ($postedType === 'monthly' && $this->isValidYmd($postedDate)) {
+            $parsed = $this->parseReportFilters('monthly', null, substr($postedDate, 0, 4), substr($postedDate, 5, 2));
+        } elseif ($postedType === 'daily' || $postedType === 'annual') {
+            $parsed = $this->parseReportFilters($postedType, is_string($postedDate) ? $postedDate : '');
+        }
+        if ($parsed === null) {
+            $this->showMessage(
+                400,
+                'Report not created',
+                'The report type or date was not valid, so no PDF was created. Please choose the report again on the Reports page.',
+                [['/reports', 'Back to Reports']]
+            );
+        }
+        [$reportType, $selectedDate] = $parsed;
 
-        $reportType = $_POST['report_type'] ?? 'daily';
-        $selectedDate = $_POST['date'] ?? date('Y-m-d');
+        require_once('../vendor/autoload.php');
 
         $model = new User();
 
@@ -334,7 +759,7 @@ class UserController extends Controller
         // Get daily breakdown
         $dailyBreakdown = [];
         if ($reportType == 'daily' || $reportType == 'monthly') {
-            $dailyBreakdown = $model->getDailyBreakdown($selectedDate);
+            $dailyBreakdown = $model->getDailyBreakdown($selectedDate, $reportType);
         }
 
         // Create PDF
@@ -651,7 +1076,10 @@ class UserController extends Controller
             }
 
             $success = $this->user->addQuickProduct($category, $type, $subtype, $quantity, $price, $label);
-            echo json_encode(['success' => $success]);
+            // The new shortcut's id lets the page show and remove it without reloading (the cart is kept).
+            echo json_encode($success
+                ? ['success' => true, 'id' => (int) $this->user->getConnection()->lastInsertId()]
+                : ['success' => false]);
         } catch (Exception $e) {
             echo json_encode(['success' => false, 'message' => $e->getMessage()]);
         }

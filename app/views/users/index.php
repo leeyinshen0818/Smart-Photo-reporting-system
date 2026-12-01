@@ -2,9 +2,7 @@
 <html>
 
 <head>
-    <title>Smart Photo and Watches</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/css/style.css">
+    <?php $pageTitle = 'Smart Photo and Watches'; include __DIR__ . '/../partials/head.php'; ?>
 </head>
 
 <body>
@@ -17,7 +15,7 @@
             <h1>Receipt Generator</h1>
         </div>
 
-        <div class="form-container-split">
+        <div class="form-container-split pos-layout">
             <!-- Left Section: Add Product Form -->
             <div class="product-form-section">
                 <div class="section-title">Add Product</div>
@@ -25,26 +23,31 @@
                 <!-- Quick Add Buttons -->
                 <div class="quick-add-section">
                     <div class="quick-add-header">
-                        <label class="quick-add-label">Quick Add</label>
-                        <button type="button" onclick="document.getElementById('quickAddModal').style.display='flex'"
-                            class="quick-add-manage-btn" title="Manage Quick Add">⚙</button>
+                        <span class="quick-add-label" id="quickAddLabel">Quick Add</span>
+                        <button type="button" id="quickAddManageBtn"
+                            class="quick-add-manage-btn" title="Manage Quick Add" aria-label="Manage Quick Add shortcuts">⚙ Manage</button>
                     </div>
-                    <div class="quick-add-buttons" id="quickAddButtons">
+                    <div class="quick-add-buttons" id="quickAddButtons" role="group" aria-labelledby="quickAddLabel">
                         <?php if (!empty($quickProducts)): ?>
                             <?php foreach ($quickProducts as $qp): ?>
-                                <button type="button"
-                                    onclick="quickAdd('<?= htmlspecialchars($qp['category']) ?>','<?= htmlspecialchars($qp['type']) ?>','<?= htmlspecialchars($qp['subtype']) ?>',<?= $qp['quantity'] ?>,<?= $qp['price'] ?>)"
-                                    class="quick-add-btn"><?= htmlspecialchars($qp['label']) ?></button>
+                                <button type="button" class="quick-add-btn" data-qp-id="<?= (int) $qp['id'] ?>"
+                                    data-quick="<?= htmlspecialchars(json_encode([
+                                        'category' => (string) $qp['category'],
+                                        'type' => (string) $qp['type'],
+                                        'subtype' => (string) ($qp['subtype'] ?? ''),
+                                        'quantity' => (int) $qp['quantity'],
+                                        'price' => (float) $qp['price'],
+                                    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($qp['label']) ?></button>
                             <?php endforeach; ?>
                         <?php else: ?>
-                            <span class="quick-add-empty">No quick products yet. Click ⚙ to add.</span>
+                            <span class="quick-add-empty" id="quickAddEmpty">No quick products yet. Click ⚙ to add.</span>
                         <?php endif; ?>
                     </div>
                 </div>
 
-                <div id="productForm">
-                    <div class="form-group">
-                        <label>Category:</label>
+                <div id="productForm" class="pos-form">
+                    <div class="form-group fg-category">
+                        <label for="category">Category</label>
                         <select name="category" id="category" required>
                             <option value="">Select a category</option>
                             <?php foreach ($categories as $category): ?>
@@ -55,15 +58,15 @@
                         </select>
                     </div>
 
-                    <div class="form-group">
-                        <label>Type:</label>
+                    <div class="form-group fg-type">
+                        <label for="typeSelect">Type</label>
                         <select name="type" id="typeSelect" required>
                             <option value="">Select type</option>
                         </select>
                     </div>
 
-                    <div class="form-group">
-                        <label>Sub Type:</label>
+                    <div class="form-group fg-subtype">
+                        <label for="subtypeSelect">Sub Type</label>
                         <select name="sub_type" id="subtypeSelect">
                             <option value="">Select sub type</option>
                         </select>
@@ -72,28 +75,28 @@
                     <!-- Only keep the mix printing options -->
                     <div id="mixPrintingOptions" class="sub-options hidden">
                         <div class="form-group">
-                            <label>Black & White Quantity:</label>
+                            <label for="bwQuantity">Black &amp; White Quantity</label>
                             <input type="number" name="bw_quantity" id="bwQuantity" min="0">
                         </div>
                         <div class="form-group">
-                            <label>Color Quantity:</label>
+                            <label for="colorQuantity">Color Quantity</label>
                             <input type="number" name="color_quantity" id="colorQuantity" min="0">
                         </div>
                     </div>
 
-                    <div class="form-group">
-                        <label>Quantity:</label>
+                    <div class="form-group fg-quantity">
+                        <label for="quantity">Quantity</label>
                         <input type="number" id="quantity" name="quantity" min="1" required>
                     </div>
 
-                    <div class="form-group">
-                        <label>Price:</label>
+                    <div class="form-group fg-price">
+                        <label for="price">Price (RM, line total)</label>
                         <input type="number" id="price" name="price" step="0.01" required>
                     </div>
 
-                    <div class="form-group">
-                        <label>Remarks:</label>
-                        <textarea id="remarks" name="remarks"></textarea>
+                    <div class="form-group fg-remarks">
+                        <label for="remarks">Remarks</label>
+                        <textarea id="remarks" name="remarks" rows="1"></textarea>
                     </div>
 
                     <button type="button" class="add-product" onclick="addProduct()">Add Product</button>
@@ -104,21 +107,22 @@
             <div class="product-list-section">
                 <div class="section-title">Product List</div>
                 <form id="receiptForm" action="/generate-receipt" method="POST">
-                    <table class="product-list">
+                    <!-- Single-use token: a refresh or re-submit of this sale cannot save it twice. -->
+                    <input type="hidden" name="sale_token" value="<?= htmlspecialchars($saleToken, ENT_QUOTES, 'UTF-8') ?>">
+                    <table class="product-list cart-table">
                         <thead>
                             <tr>
                                 <th>Category</th>
                                 <th>Type</th>
-                                <th>Qty</th>
-                                <th>Price</th>
+                                <th class="num">Qty</th>
+                                <th class="num">Price (RM)</th>
                                 <th>Remarks</th>
                                 <th>Action</th>
                             </tr>
                         </thead>
-                        <tbody id="productList">
-                            <!-- Products will be added here -->
-                        </tbody>
+                        <tbody id="productList"></tbody>
                     </table>
+                    <p class="empty-state cart-empty">No items yet. Use Quick Add or Add Product.</p>
 
                     <div class="total-section">
                         Total: RM <span id="totalPrice">0.00</span>
@@ -137,79 +141,112 @@
     <!-- Payment Method Modal -->
     <div id="paymentModal" class="modal" style="display: none;">
         <div class="modal-content">
-            <span class="close-modal">&times;</span>
+            <span class="close-modal" aria-label="Close">&times;</span>
             <h3>Select Payment Method</h3>
             <div class="payment-options">
-                <div class="payment-option" data-method="cash">
-                    <div class="payment-icon">💵</div>
-                    <div class="payment-label">Cash</div>
-                </div>
-                <div class="payment-option" data-method="qr">
-                    <div class="payment-icon">📱</div>
-                    <div class="payment-label">QR</div>
-                </div>
+                <button type="button" class="payment-option" data-method="cash" aria-label="Pay by cash">
+                    <span class="payment-icon" aria-hidden="true">💵</span>
+                    <span class="payment-label">Cash</span>
+                </button>
+                <button type="button" class="payment-option" data-method="qr" aria-label="Pay by QR">
+                    <span class="payment-icon" aria-hidden="true">📱</span>
+                    <span class="payment-label">QR</span>
+                </button>
             </div>
         </div>
     </div>
 
-    <!-- Quick Add Manage Modal -->
-    <div id="quickAddModal" class="modal" style="display: none;">
-        <div class="modal-content" style="max-width: 650px;">
-            <span class="close-modal"
-                onclick="document.getElementById('quickAddModal').style.display='none'">&times;</span>
-            <h3 style="margin-bottom: 16px;">Manage Quick Add</h3>
+    <!-- Quick Add Manage Modal: fixed header (title + Close), scrolling body, fixed footer -->
+    <div id="quickAddModal" class="modal qa-modal" style="display: none;">
+        <div class="modal-content modal-content--wide qa-dialog" role="dialog" aria-modal="true" aria-labelledby="qaTitle">
+            <div class="qa-head">
+                <h3 id="qaTitle">Manage Quick Add</h3>
+                <button type="button" class="view-btn view-btn--secondary" id="qaClose">Close</button>
+            </div>
 
-            <!-- Existing Quick Products -->
-            <div style="margin-bottom: 20px;">
-                <label class="modal-section-label">Current Shortcuts</label>
-                <div id="quickAddList" class="qp-list">
-                    <?php if (!empty($quickProducts)): ?>
-                        <?php foreach ($quickProducts as $qp): ?>
-                            <div class="qp-item" id="qp-<?= $qp['id'] ?>">
-                                <div>
+            <div class="nav-tabs qa-tabs" role="tablist" aria-label="Quick Add">
+                <button type="button" class="nav-tab active" role="tab" id="qaTabList" aria-selected="true" aria-controls="qaPanelList">
+                    My shortcuts (<span id="qaCount"><?= count($quickProducts ?? []) ?></span>)
+                </button>
+                <button type="button" class="nav-tab" role="tab" id="qaTabAdd" aria-selected="false" aria-controls="qaPanelAdd" tabindex="-1">Add new</button>
+            </div>
+
+            <div class="qa-body">
+                <!-- My shortcuts -->
+                <div id="qaPanelList" class="qa-panel" role="tabpanel" aria-labelledby="qaTabList">
+                    <div id="quickAddList" class="table-scroll qa-scroll" tabindex="0" aria-label="My shortcuts">
+                        <?php foreach ($quickProducts ?? [] as $qp): ?>
+                            <div class="qp-item" id="qp-<?= (int) $qp['id'] ?>" data-id="<?= (int) $qp['id'] ?>"
+                                data-label="<?= htmlspecialchars($qp['label'], ENT_QUOTES, 'UTF-8') ?>"
+                                data-price="<?= htmlspecialchars(number_format((float) $qp['price'], 2, '.', ''), ENT_QUOTES, 'UTF-8') ?>">
+                                <div class="qp-item-text">
                                     <span class="qp-item-label"><?= htmlspecialchars($qp['label']) ?></span>
-                                    <span class="qp-item-details"><?= htmlspecialchars($qp['category']) ?> / <?= htmlspecialchars($qp['type']) ?> <?= $qp['subtype'] ? ' / ' . htmlspecialchars($qp['subtype']) : '' ?> — Qty: <?= $qp['quantity'] ?></span>
+                                    <span class="qp-item-details"><?= htmlspecialchars($qp['category']) ?> / <?= htmlspecialchars($qp['type']) ?><?= $qp['subtype'] ? ' / ' . htmlspecialchars($qp['subtype']) : '' ?> — Qty: <?= (int) $qp['quantity'] ?></span>
                                 </div>
-                                <button type="button" onclick="removeQuickProduct(<?= $qp['id'] ?>)"
-                                    class="qp-remove-btn" title="Remove">&times;</button>
+                                <button type="button" class="remove-btn qp-remove" data-id="<?= (int) $qp['id'] ?>"
+                                    aria-label="Remove shortcut <?= htmlspecialchars($qp['label'], ENT_QUOTES, 'UTF-8') ?>">Remove</button>
                             </div>
                         <?php endforeach; ?>
-                    <?php else: ?>
-                        <span class="qp-item-details">No shortcuts yet.</span>
-                    <?php endif; ?>
+                        <p class="empty-state qa-empty" id="qaEmpty"<?= empty($quickProducts) ? '' : ' hidden' ?>>No shortcuts yet. Use "Add new" to make one.</p>
+                    </div>
+                </div>
+
+                <!-- Add new -->
+                <div id="qaPanelAdd" class="qa-panel" role="tabpanel" aria-labelledby="qaTabAdd" hidden>
+                    <form id="qaForm" class="qa-form" novalidate>
+                        <div class="form-group">
+                            <label for="qpCategory">Category</label>
+                            <select id="qpCategory" aria-describedby="qpCategoryError">
+                                <option value="">Select category</option>
+                                <?php foreach ($categories as $cat): ?>
+                                    <option value="<?= htmlspecialchars($cat['name']) ?>"><?= htmlspecialchars($cat['name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <p class="qa-error" id="qpCategoryError" hidden></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="qpType">Type</label>
+                            <select id="qpType" aria-describedby="qpTypeError">
+                                <option value="">Select type</option>
+                            </select>
+                            <p class="qa-error" id="qpTypeError" hidden></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="qpSubtype">Subtype (optional)</label>
+                            <select id="qpSubtype">
+                                <option value="">Select subtype</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="qpQuantity">Quantity</label>
+                            <input type="number" id="qpQuantity" value="1" min="1" step="1" inputmode="numeric" aria-describedby="qpQuantityError">
+                            <p class="qa-error" id="qpQuantityError" hidden></p>
+                        </div>
+                        <div class="form-group">
+                            <label for="qpPrice">Price (RM)</label>
+                            <input type="number" id="qpPrice" min="0" step="0.01" inputmode="decimal" aria-describedby="qpPriceError">
+                            <p class="qa-error" id="qpPriceError" hidden></p>
+                        </div>
+                        <div class="form-group qa-form__wide">
+                            <label for="qpLabel">Button label (filled in for you; you can change it)</label>
+                            <input type="text" id="qpLabel" maxlength="150" aria-describedby="qpLabelError">
+                            <p class="qa-error" id="qpLabelError" hidden></p>
+                        </div>
+                        <p class="qa-error qa-form__wide" id="qpFormError" role="alert" hidden></p>
+                    </form>
                 </div>
             </div>
 
-            <!-- Add New Quick Product Form -->
-            <div class="add-shortcut-section">
-                <label class="modal-section-label">Add New Shortcut</label>
-                <div class="modal-grid">
-                    <select id="qpCategory" class="modal-input">
-                        <option value="">Select category</option>
-                        <?php foreach ($categories as $cat): ?>
-                            <option value="<?= htmlspecialchars($cat['name']) ?>"><?= htmlspecialchars($cat['name']) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                    <select id="qpType" class="modal-input">
-                        <option value="">Select type</option>
-                    </select>
-                    <select id="qpSubtype" class="modal-input">
-                        <option value="">Select subtype</option>
-                    </select>
-                    <input type="number" id="qpQuantity" placeholder="Quantity" value="1" class="modal-input">
-                    <input type="number" id="qpPrice" placeholder="Price" step="0.01" class="modal-input">
-                    <input type="text" id="qpLabel" placeholder="Button Label (auto-filled)" class="modal-input">
-                </div>
-                <button type="button" onclick="addQuickProduct()" class="btn-primary"
-                    style="margin-top: 12px; width: 100%; padding: 10px; border: none; border-radius: 6px; font-size: 14px; font-weight: 500; cursor: pointer; font-family: inherit;">Add
-                    Shortcut</button>
+            <div class="qa-foot">
+                <span class="hint" id="qaFootHint">Shortcuts appear as Quick Add buttons on this page.</span>
+                <button type="button" class="btn btn-primary" id="qaShowAdd">Add new shortcut</button>
+                <button type="submit" form="qaForm" class="btn btn-primary" id="qaSubmit" hidden>Add shortcut</button>
             </div>
         </div>
     </div>
 
     <script>
-        const rawProducts = <?= json_encode($products) ?>;
+        const rawProducts = <?= json_encode($products, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     </script>
     <script src="/js/receipt.js"></script>
 </body>

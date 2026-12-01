@@ -1,258 +1,125 @@
 /**
- * Reports Page Logic
- * Handles charts and data filtering
+ * Reports page: View / Year selects and the sales trend bar chart.
+ * Display only: no value shown here is computed differently from the server figures.
  */
 
 document.addEventListener('DOMContentLoaded', function () {
-    // Initialize Daily Filter if present
-    const dayFilter = document.getElementById('dayFilter');
-    if (dayFilter) {
-        const selectedValue = dayFilter.value;
-        filterDailySales(selectedValue);
-    }
-
-    // Initialize Charts if data is available
-    if (window.reportData) {
-        initializeCharts(window.reportData);
+    initFilters();
+    if (window.reportData && typeof Chart !== 'undefined' && document.getElementById('salesTrendChart')) {
+        // Wait for the web font so Chart.js measures axis labels with the real font (no clipped labels).
+        const ready = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
+        ready.then(function () { initializeCharts(window.reportData); });
     }
 });
 
-function toggleDailyBreakdown() {
-    const content = document.getElementById('dailyBreakdownContent');
-    const icon = document.getElementById('toggleIcon');
+/* ---------- Filter bar: View select and the Month view's Year select ---------- */
+function initFilters() {
+    const view = document.getElementById('reportView');
+    if (view) {
+        view.addEventListener('change', function () {
+            const href = view.options[view.selectedIndex].dataset.href;
+            if (href) {
+                window.location.href = href;
+            }
+        });
+    }
 
-    if (content.style.display === 'none') {
-        content.style.display = 'block';
-        icon.textContent = '▼';
-    } else {
-        content.style.display = 'none';
-        icon.textContent = '▶';
+    // Changing the year keeps the month when that month has sales in the new year,
+    // otherwise picks the nearest month that does, so the server never has to reject it.
+    const year = document.getElementById('reportYear');
+    const month = document.getElementById('reportMonth');
+    if (year && month) {
+        year.addEventListener('change', function () {
+            const valid = (JSON.parse(year.dataset.months || '{}')[year.value]) || [];
+            const wanted = parseInt(month.value, 10);
+            let best = valid[0];
+            valid.forEach(function (m) {
+                if (Math.abs(m - wanted) < Math.abs(best - wanted)) {
+                    best = m;
+                }
+            });
+            if (best) {
+                month.replaceChildren(new Option(String(best).padStart(2, '0'), String(best).padStart(2, '0'), true, true));
+            }
+            year.form.submit();
+        });
     }
 }
 
-function filterDailySales(selectedDate) {
-    const rows = document.querySelectorAll('.sale-row, .daily-subtotal');
-    let currentDate = '';
-    let dailyTotal = 0;
-    let filteredTotal = 0;  // Track total for filtered rows
-    let lastSubtotalRow = null;
+/* ---------- Money formatting (RM, 2 decimals) ---------- */
+function formatRM(value) {
+    const n = Number(value) || 0;
+    return 'RM ' + n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
-    rows.forEach(row => {
-        if (selectedDate === 'all' || row.dataset.date === selectedDate) {
-            row.style.display = '';
+function cssVar(name, fallback) {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+}
 
-            if (row.classList.contains('sale-row')) {
-                const amount = parseFloat(row.querySelector('td:last-child').textContent.replace(/,/g, ''));
-                filteredTotal += amount;  // Add to filtered total
-
-                if (currentDate !== row.dataset.date) {
-                    if (lastSubtotalRow) {
-                        lastSubtotalRow.querySelector('td:last-child').textContent =
-                            dailyTotal.toFixed(2);
-                    }
-                    currentDate = row.dataset.date;
-                    dailyTotal = amount;
-                } else {
-                    dailyTotal += amount;
-                }
-            } else if (row.classList.contains('daily-subtotal')) {
-                lastSubtotalRow = row;
-                // Hide subtotals if filtering by specific day (except the relevant one, but logic below handles cleaner)
-                if (selectedDate !== 'all') {
-                    row.style.display = 'none'; // Hide all subtotals when filtering specific day
-                }
-            }
-        } else {
-            row.style.display = 'none';
-        }
-    });
-
-    // Update the last day's total (only if showing all)
-    if (lastSubtotalRow && selectedDate === 'all') {
-        lastSubtotalRow.querySelector('td:last-child').textContent =
-            dailyTotal.toFixed(2);
-    }
-
-    // Update the monthly/filtered total row
-    const monthlyTotalRow = document.querySelector('.daily-total');
-    if (monthlyTotalRow) {
-        const totalLabel = monthlyTotalRow.querySelector('td:first-child');
-        const totalAmount = monthlyTotalRow.querySelector('td:last-child');
-
-        if (selectedDate === 'all') {
-            totalLabel.innerHTML = '<strong>Monthly Total</strong>';
-            // Use the original monthly total
-            if (totalAmount.hasAttribute('data-original-total')) {
-                totalAmount.innerHTML = '<strong>' + totalAmount.getAttribute('data-original-total') + '</strong>';
-            }
-        } else {
-            totalLabel.innerHTML = '<strong>Daily Total</strong>';
-            totalAmount.innerHTML = '<strong>' + filteredTotal.toFixed(2) + '</strong>';
-        }
+/* ---------- Charts ---------- */
+function showChartEmpty(canvas) {
+    canvas.hidden = true;
+    const msg = canvas.parentElement.querySelector('.chart-empty');
+    if (msg) {
+        msg.hidden = false;
     }
 }
 
-// Chart Configuration and Initialization
+function numbers(list) {
+    return (list || []).map(function (v) { return Number(v) || 0; });
+}
+
 function initializeCharts(data) {
-    // 1. Sales Trend Chart (Line)
-    if (document.getElementById('salesTrendChart')) {
-        const ctxTrend = document.getElementById('salesTrendChart').getContext('2d');
-        new Chart(ctxTrend, {
-            type: 'line',
-            data: {
-                labels: data.trend.labels,
-                datasets: [{
-                    label: 'Total Sales (RM)',
-                    data: data.trend.data,
-                    borderColor: '#4f46e5',
-                    backgroundColor: 'rgba(79, 70, 229, 0.1)',
-                    borderWidth: 2,
-                    tension: 0.3,
-                    fill: true,
-                    pointBackgroundColor: '#fff',
-                    pointBorderColor: '#4f46e5',
-                    pointRadius: 4,
-                    pointHoverRadius: 6
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        display: false
-                    },
-                    tooltip: {
-                        mode: 'index',
-                        intersect: false,
-                        callbacks: {
-                            label: function (context) {
-                                return 'Sales: RM ' + context.parsed.y.toFixed(2);
+    const fontFamily = getComputedStyle(document.body).fontFamily;
+    Chart.defaults.font.family = fontFamily;
+    Chart.defaults.color = cssVar('--color-text-muted', '#475569');
+
+    // 1. Sales trend: bars (one bar per hour / day / month).
+    const trendCanvas = document.getElementById('salesTrendChart');
+    if (trendCanvas) {
+        const labels = (data.trend && data.trend.labels) || [];
+        const values = numbers(data.trend && data.trend.data);
+        if (!labels.length || values.every(function (v) { return v === 0; })) {
+            showChartEmpty(trendCanvas);
+        } else {
+            new Chart(trendCanvas.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Sales',
+                        data: values,
+                        backgroundColor: cssVar('--color-chart-bar', '#4f46e5'),
+                        hoverBackgroundColor: cssVar('--color-chart-bar-hover', '#4338ca'),
+                        borderRadius: 4,
+                        maxBarThickness: 56
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function (context) { return 'Sales: ' + formatRM(context.parsed.y); }
                             }
                         }
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        grid: {
-                            borderDash: [2, 4],
-                            color: '#f3f4f6'
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: cssVar('--color-border', '#e2e8f0') },
+                            ticks: { callback: function (value) { return formatRM(value); } }
                         },
-                        ticks: {
-                            callback: function (value) {
-                                return 'RM ' + value;
-                            }
-                        }
-                    },
-                    x: {
-                        grid: {
-                            display: false
-                        }
-                    }
-                },
-                interaction: {
-                    mode: 'nearest',
-                    axis: 'x',
-                    intersect: false
-                }
-            }
-        });
-    }
-
-    // 2. Category Distribution (Doughnut)
-    if (document.getElementById('categoryChart')) {
-        const ctxCat = document.getElementById('categoryChart').getContext('2d');
-        new Chart(ctxCat, {
-            type: 'doughnut',
-            data: {
-                labels: data.categories.labels,
-                datasets: [{
-                    data: data.categories.data,
-                    backgroundColor: [
-                        '#4f46e5', '#10b981', '#f59e0b', '#ef4444',
-                        '#8b5cf6', '#ec4899', '#6366f1', '#14b8a6'
-                    ],
-                    borderWidth: 0,
-                    hoverOffset: 4
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: {
-                            boxWidth: 12,
-                            padding: 15,
-                            font: {
-                                size: 11
-                            }
-                        }
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: function (context) {
-                                let label = context.label || '';
-                                if (label) {
-                                    label += ': ';
-                                }
-                                let value = context.parsed;
-                                let total = context.dataset.data.reduce((a, b) => a + b, 0);
-                                let percentage = ((value / total) * 100).toFixed(1) + '%';
-                                return label + 'RM ' + value.toFixed(2) + ' (' + percentage + ')';
-                            }
-                        }
-                    }
-                },
-                layout: {
-                    padding: 10
-                }
-            }
-        });
-    }
-
-    // 3. Payment Method (Pie)
-    if (document.getElementById('paymentChart')) {
-        const ctxPay = document.getElementById('paymentChart').getContext('2d');
-        new Chart(ctxPay, {
-            type: 'pie',
-            data: {
-                labels: ['Cash', 'QR'],
-                datasets: [{
-                    data: [data.payment.cash, data.payment.qr],
-                    backgroundColor: ['#10b981', '#3b82f6'],
-                    borderWidth: 0
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: {
-                            boxWidth: 12,
-                            padding: 15
-                        }
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: function (context) {
-                                let label = context.label || '';
-                                if (label) {
-                                    label += ': ';
-                                }
-                                let value = context.parsed;
-                                let total = context.dataset.data.reduce((a, b) => a + b, 0);
-                                let percentage = ((value / total) * 100).toFixed(1) + '%';
-                                return label + 'RM ' + value.toFixed(2) + ' (' + percentage + ')';
-                            }
+                        x: {
+                            grid: { display: false },
+                            ticks: { autoSkip: true, maxRotation: 0 }
                         }
                     }
                 }
-            }
-        });
+            });
+        }
     }
 }
