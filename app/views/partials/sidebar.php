@@ -7,16 +7,16 @@ $menuItems = [
     '/reports' => 'Reports'
 ];
 ?>
-<div class="sidebar">
+<nav class="sidebar" aria-label="Main">
     <div class="sidebar-header">
         <h2>Smart Photo and Watches</h2>
     </div>
     <div class="sidebar-menu">
-        <?php foreach ($menuItems as $uri => $label): ?>
-            <a href="<?= $uri ?>"
-                class="<?= ($currentUri == $uri || ($uri != '/' && strpos($currentUri, $uri) === 0)) ? 'active' : '' ?>">
-                <?= $label ?>
+        <?php foreach ($menuItems as $uri => $label):
+            $isActive = ($currentUri == $uri || ($uri != '/' && strpos($currentUri, $uri) === 0)); ?>
+            <a href="<?= $uri ?>" class="<?= $isActive ? 'active' : '' ?>"<?= $isActive ? ' aria-current="page"' : '' ?>>
+                <?= htmlspecialchars($label) ?>
             </a>
         <?php endforeach; ?>
     </div>
-</div>
+</nav>

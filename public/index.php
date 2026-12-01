@@ -10,7 +10,6 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 require_once '../app/core/Controller.php';
 require_once '../app/core/Model.php';
-require_once '../app/core/Database.php';
 require_once '../app/controllers/UserController.php';
 require_once '../app/models/User.php';
 require_once '../app/core/Autoload.php';
@@ -25,21 +24,25 @@ if ($uri === '' && $method === 'GET') {
     $controller->generateReceipt();
 } elseif ($uri === 'sales' && $method === 'GET') {
     $controller->sales();
-} elseif (preg_match('/^remove-order\/(\d+)$/', $uri, $matches)) {
+} elseif (preg_match('/^remove-order\/(\d+)$/', $uri, $matches) && $method === 'POST') {
     $controller->removeOrder($matches[1]);
 } elseif ($uri === 'reports' && $method === 'GET') {
     $controller->reports();
 } elseif (preg_match('/^view-order\/(\d+)$/', $uri, $matches)) {
     $controller->viewOrder($matches[1]);
+} elseif (preg_match('/^edit-order\/(\d+)$/', $uri, $matches) && $method === 'GET') {
+    $controller->editOrder($matches[1]);
+} elseif (preg_match('/^update-order\/(\d+)$/', $uri, $matches) && $method === 'POST') {
+    $controller->updateOrder($matches[1]);
 } elseif ($uri === 'products' && $method === 'GET') {
     $controller->products();
 } elseif ($uri === 'add-product' && $method === 'POST') {
     $controller->addProduct();
 } elseif ($uri === 'add-category' && $method === 'POST') {
     $controller->addCategory();
-} elseif (preg_match('/^remove-product\/(\d+)$/', $uri, $matches)) {
+} elseif (preg_match('/^remove-product\/(\d+)$/', $uri, $matches) && $method === 'POST') {
     $controller->removeProduct($matches[1]);
-} elseif (preg_match('/^remove-category\/(\d+)$/', $uri, $matches)) {
+} elseif (preg_match('/^remove-category\/(\d+)$/', $uri, $matches) && $method === 'POST') {
     $controller->removeCategory($matches[1]);
 } elseif ($uri === 'update-category' && $method === 'POST') {
     $controller->updateCategory();
@@ -51,7 +54,7 @@ if ($uri === '' && $method === 'GET') {
     $controller->getSubtypes();
 } elseif ($uri === 'add-quick-product' && $method === 'POST') {
     $controller->addQuickProduct();
-} elseif (preg_match('/^remove-quick-product\/(\d+)$/', $uri, $matches)) {
+} elseif (preg_match('/^remove-quick-product\/(\d+)$/', $uri, $matches) && $method === 'POST') {
     $controller->removeQuickProduct($matches[1]);
 } elseif ($uri === 'download-report' && $method === 'POST') {
     $controller->downloadReport();

@@ -1,6 +1,9 @@
 <?php
 namespace App\Core;
 
+// Display-only view helpers (receipt_no(), e()).
+require_once __DIR__ . '/helpers.php';
+
 class Controller
 {
     protected function view($view, $data = [])

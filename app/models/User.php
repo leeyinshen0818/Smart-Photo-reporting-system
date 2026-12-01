@@ -196,6 +196,177 @@ class User extends Model
         }
     }
 
+    /**
+     * Order header plus its lines (including receipts.id and product_id) for the edit form.
+     * Returns null when the order does not exist.
+     */
+    public function getOrderForEdit($orderId)
+    {
+        $stmt = $this->db->prepare(
+            "SELECT id, total_amount, payment_method, created_at FROM orders WHERE id = :id"
+        );
+        $stmt->execute([':id' => (int) $orderId]);
+        $order = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$order) {
+            return null;
+        }
+
+        $stmt = $this->db->prepare(
+            "SELECT r.id, r.product_id, r.quantity, r.price, r.remarks, r.created_at,
+                    c.name AS category, p.type, p.sub_type
+             FROM receipts r
+             LEFT JOIN products p ON r.product_id = p.id
+             LEFT JOIN categories c ON p.category_id = c.id
+             WHERE r.order_id = :id
+             ORDER BY r.id"
+        );
+        $stmt->execute([':id' => (int) $orderId]);
+        $order['lines'] = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return $order;
+    }
+
+    /**
+     * Update an existing order in place, in ONE transaction on $this->db.
+     * Never changes orders.id / orders.created_at, never re-inserts rows.
+     *
+     * @param int    $orderId
+     * @param string $paymentMethod 'cash' or 'qr' (already validated)
+     * @param array  $lines         [receiptId => ['product_id'=>int,'quantity'=>int,'price'=>string,'remarks'=>string|null]]
+     *                              (remarks null = leave the stored remarks untouched)
+     * @param int[]  $removeIds     receipt ids to delete from this order
+     * @return string|null          null on success, otherwise a message safe to show
+     */
+    public function updateOrder($orderId, $paymentMethod, array $lines, array $removeIds)
+    {
+        $db = $this->db;
+        $orderId = (int) $orderId;
+        $genericError = 'The order could not be saved. Nothing was changed. Please try again.';
+
+        try {
+            // 1. Transactions are only safe on InnoDB.
+            $stmt = $db->query(
+                "SELECT LOWER(TABLE_NAME) AS t, ENGINE AS e
+                 FROM information_schema.TABLES
+                 WHERE LOWER(TABLE_SCHEMA) = LOWER(DATABASE()) AND LOWER(TABLE_NAME) IN ('orders', 'receipts')"
+            );
+            $engines = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $engines[$row['t']] = strtolower((string) $row['e']);
+            }
+            if (($engines['orders'] ?? '') !== 'innodb' || ($engines['receipts'] ?? '') !== 'innodb') {
+                error_log("updateOrder aborted: orders/receipts are not InnoDB (order $orderId)");
+                return 'Editing is disabled: the orders/receipts tables do not support transactions (InnoDB required). Nothing was changed.';
+            }
+
+            $db->beginTransaction();
+
+            // 2. Lock the order.
+            $stmt = $db->prepare("SELECT id FROM orders WHERE id = ? FOR UPDATE");
+            $stmt->execute([$orderId]);
+            if (!$stmt->fetchColumn()) {
+                $this->safeRollBack("updateOrder $orderId");
+                return 'Order not found. Nothing was changed.';
+            }
+
+            // Lock its lines and make sure the form matches them exactly.
+            $stmt = $db->prepare("SELECT id FROM receipts WHERE order_id = ? FOR UPDATE");
+            $stmt->execute([$orderId]);
+            $current = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+            $posted = array_merge(array_map('intval', array_keys($lines)), array_map('intval', $removeIds));
+            sort($current);
+            sort($posted);
+            if ($current !== $posted || count($lines) < 1) {
+                $this->safeRollBack("updateOrder $orderId");
+                return 'This order was changed elsewhere. Please reload the page and try again. Nothing was changed.';
+            }
+
+            // Every product must exist.
+            $productIds = array_values(array_unique(array_map(fn($l) => (int) $l['product_id'], $lines)));
+            $in = implode(',', array_fill(0, count($productIds), '?'));
+            $stmt = $db->prepare("SELECT COUNT(*) FROM products WHERE id IN ($in)");
+            $stmt->execute($productIds);
+            if ((int) $stmt->fetchColumn() !== count($productIds)) {
+                $this->safeRollBack("updateOrder $orderId");
+                return 'A selected product no longer exists. Please reload the page. Nothing was changed.';
+            }
+
+            // 3. Update kept lines in place. remarks === null means "unchanged":
+            //    the column is not written, so the stored bytes stay exactly as they were.
+            $upd = $db->prepare(
+                "UPDATE receipts
+                 SET product_id = ?, quantity = ?, price = ?, remarks = ?, created_at = created_at
+                 WHERE id = ? AND order_id = ?"
+            );
+            $updKeepRemarks = $db->prepare(
+                "UPDATE receipts
+                 SET product_id = ?, quantity = ?, price = ?, created_at = created_at
+                 WHERE id = ? AND order_id = ?"
+            );
+            foreach ($lines as $receiptId => $line) {
+                if ($line['remarks'] === null) {
+                    $updKeepRemarks->execute([
+                        (int) $line['product_id'],
+                        (int) $line['quantity'],
+                        (string) $line['price'],
+                        (int) $receiptId,
+                        $orderId,
+                    ]);
+                    continue;
+                }
+                $upd->execute([
+                    (int) $line['product_id'],
+                    (int) $line['quantity'],
+                    (string) $line['price'],
+                    (string) $line['remarks'],
+                    (int) $receiptId,
+                    $orderId,
+                ]);
+            }
+
+            // 4. Delete removed lines.
+            $del = $db->prepare("DELETE FROM receipts WHERE id = ? AND order_id = ?");
+            foreach ($removeIds as $receiptId) {
+                $del->execute([(int) $receiptId, $orderId]);
+                if ($del->rowCount() !== 1) {
+                    throw new \RuntimeException("Expected to delete receipt $receiptId of order $orderId");
+                }
+            }
+
+            // 5. Recalculate the total on the server; keep id and created_at.
+            $stmt = $db->prepare(
+                "UPDATE orders
+                 SET payment_method = ?,
+                     total_amount = (SELECT COALESCE(SUM(price), 0) FROM receipts WHERE order_id = ?),
+                     created_at = created_at
+                 WHERE id = ?"
+            );
+            $stmt->execute([$paymentMethod, $orderId, $orderId]);
+
+            // 6. Commit.
+            $db->commit();
+            return null;
+        } catch (\Throwable $e) {
+            $this->safeRollBack("updateOrder $orderId");
+            error_log("updateOrder failed for order $orderId: " . $e->getMessage());
+            return $genericError;
+        }
+    }
+
+    /**
+     * Roll back if a transaction is open; a failing rollback is logged, never thrown.
+     */
+    private function safeRollBack($context)
+    {
+        try {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+        } catch (\Throwable $e) {
+            error_log("Rollback failed ($context): " . $e->getMessage());
+        }
+    }
+
     public function getDailySales($date)
     {
         $sql = "SELECT 
@@ -357,15 +528,16 @@ class User extends Model
 
     public function getSalesSummary($reportType, $selectedDate)
     {
-        $dateCondition = $this->getDateCondition($reportType, $selectedDate);
+        [$dateCondition, $dateParams] = $this->getDateCondition($reportType, $selectedDate);
 
-        $query = "SELECT 
+        $query = "SELECT
             COUNT(DISTINCT o.id) as total_orders,
             SUM(o.total_amount) as total_sales
             FROM orders o
             WHERE $dateCondition";
 
-        $stmt = $this->getConnection()->query($query);
+        $stmt = $this->getConnection()->prepare($query);
+        $stmt->execute($dateParams);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
@@ -422,9 +594,9 @@ class User extends Model
 
     public function getCategorySalesBreakdown($reportType, $selectedDate)
     {
-        $dateCondition = $this->getDateCondition($reportType, $selectedDate);
+        [$dateCondition, $dateParams] = $this->getDateCondition($reportType, $selectedDate);
 
-        $query = "SELECT 
+        $query = "SELECT
             c.name as category,
             COUNT(r.id) as order_count,
             SUM(r.quantity) as total_quantity,
@@ -437,13 +609,14 @@ class User extends Model
             GROUP BY c.name
             ORDER BY total_sales DESC";
 
-        $stmt = $this->getConnection()->query($query);
+        $stmt = $this->getConnection()->prepare($query);
+        $stmt->execute($dateParams);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function getSalesByPaymentMethod($reportType, $selectedDate)
     {
-        $dateCondition = $this->getDateCondition($reportType, $selectedDate);
+        [$dateCondition, $dateParams] = $this->getDateCondition($reportType, $selectedDate);
 
         // Calculate totals from receipts joined with orders
         $sql = "SELECT 
@@ -455,7 +628,8 @@ class User extends Model
                 GROUP BY o.payment_method";
 
         try {
-            $stmt = $this->getConnection()->query($sql);
+            $stmt = $this->getConnection()->prepare($sql);
+            $stmt->execute($dateParams);
             $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             $salesByMethod = [
@@ -477,9 +651,41 @@ class User extends Model
         }
     }
 
+    /**
+     * READ-ONLY. The months that have sales, oldest first, as
+     * [['year' => 2025, 'month' => 9, 'first_day' => '2025-09-09'], ...].
+     * Same tables and joins as getCategorySales() (whose SUM is the page's Total Sales).
+     * Plain SQL for MariaDB 10.4 and MySQL 8 (ONLY_FULL_GROUP_BY safe); no user input.
+     */
+    public function getSalesPeriods()
+    {
+        $sql = "SELECT YEAR(o.created_at) AS y,
+                       MONTH(o.created_at) AS m,
+                       MIN(DATE(o.created_at)) AS first_day
+                FROM receipts r
+                JOIN products p ON r.product_id = p.id
+                JOIN categories c ON p.category_id = c.id
+                JOIN orders o ON r.order_id = o.id
+                GROUP BY YEAR(o.created_at), MONTH(o.created_at)
+                ORDER BY y, m";
+
+        try {
+            $stmt = $this->getConnection()->prepare($sql);
+            $stmt->execute();
+            $periods = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $periods[] = ['year' => (int) $row['y'], 'month' => (int) $row['m'], 'first_day' => (string) $row['first_day']];
+            }
+            return $periods;
+        } catch (PDOException $e) {
+            error_log($e->getMessage());
+            return [];
+        }
+    }
+
     public function getCategorySales($reportType, $selectedDate)
     {
-        $dateCondition = $this->getDateCondition($reportType, $selectedDate);
+        [$dateCondition, $dateParams] = $this->getDateCondition($reportType, $selectedDate);
 
         $sql = "SELECT 
                     c.name as category,
@@ -495,7 +701,8 @@ class User extends Model
                 ORDER BY total_sales DESC";
 
         try {
-            $stmt = $this->getConnection()->query($sql);
+            $stmt = $this->getConnection()->prepare($sql);
+            $stmt->execute($dateParams);
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             error_log($e->getMessage());
@@ -505,7 +712,7 @@ class User extends Model
 
     public function getProductSales($reportType, $selectedDate)
     {
-        $dateCondition = $this->getDateCondition($reportType, $selectedDate);
+        [$dateCondition, $dateParams] = $this->getDateCondition($reportType, $selectedDate);
 
         $sql = "SELECT 
                     c.name as category,
@@ -522,13 +729,15 @@ class User extends Model
                 ORDER BY total_sales DESC";
 
         try {
-            $stmt = $this->getConnection()->query($sql);
+            $stmt = $this->getConnection()->prepare($sql);
+            $stmt->execute($dateParams);
             $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
             $totalSales = array_sum(array_column($results, 'total_sales'));
 
             foreach ($results as &$result) {
-                $result['sales_percentage'] = ($result['total_sales'] / $totalSales) * 100;
+                $result['sales_percentage'] = $totalSales > 0 ? ($result['total_sales'] / $totalSales) * 100 : 0;
             }
+            unset($result);
 
             return $results;
         } catch (PDOException $e) {
@@ -537,15 +746,21 @@ class User extends Model
         }
     }
 
+    /**
+     * SQL condition on o.created_at for a report period, with its bound parameters.
+     * The date is never placed into the SQL text.
+     *
+     * @return array{0: string, 1: array}
+     */
     private function getDateCondition($reportType, $selectedDate)
     {
         switch ($reportType) {
             case 'monthly':
-                return "DATE_FORMAT(o.created_at, '%Y-%m') = DATE_FORMAT('$selectedDate', '%Y-%m')";
+                return ["DATE_FORMAT(o.created_at, '%Y-%m') = DATE_FORMAT(?, '%Y-%m')", [(string) $selectedDate]];
             case 'annual':
-                return "YEAR(o.created_at) = YEAR('$selectedDate')";
+                return ["YEAR(o.created_at) = YEAR(?)", [(string) $selectedDate]];
             default: // daily
-                return "DATE(o.created_at) = '$selectedDate'";
+                return ["DATE(o.created_at) = ?", [(string) $selectedDate]];
         }
     }
 
@@ -611,27 +826,38 @@ class User extends Model
 
     public function removeOrder($id)
     {
+        $db = $this->db;
+        $id = (int) $id;
+
         try {
-            $this->getConnection()->beginTransaction();
+            $db->beginTransaction();
+
+            // Same lock order as updateOrder(): the order row first, then its lines.
+            $stmt = $db->prepare("SELECT id FROM orders WHERE id = :id FOR UPDATE");
+            $stmt->execute([':id' => $id]);
+            $stmt->fetchAll();
+            $stmt = $db->prepare("SELECT id FROM receipts WHERE order_id = :id FOR UPDATE");
+            $stmt->execute([':id' => $id]);
+            $stmt->fetchAll();
 
             // Delete related records from receipts table first
-            $stmt = $this->getConnection()->prepare("DELETE FROM receipts WHERE order_id = :id");
+            $stmt = $db->prepare("DELETE FROM receipts WHERE order_id = :id");
             $stmt->execute([':id' => $id]);
 
             // Then delete the order
-            $stmt = $this->getConnection()->prepare("DELETE FROM orders WHERE id = :id");
+            $stmt = $db->prepare("DELETE FROM orders WHERE id = :id");
             $stmt->execute([':id' => $id]);
 
-            $this->getConnection()->commit();
+            $db->commit();
             return true;
-        } catch (Exception $e) {
-            $this->getConnection()->rollBack();
-            error_log($e->getMessage());
+        } catch (\Throwable $e) {
+            $this->safeRollBack("removeOrder $id");
+            error_log("removeOrder failed for order $id: " . $e->getMessage());
             return false;
         }
     }
 
-    public function getDailyBreakdown($date)
+    public function getDailyBreakdown($date, $reportType = 'daily')
     {
         try {
             $sql = "SELECT 
@@ -646,8 +872,8 @@ class User extends Model
                     LEFT JOIN categories c ON p.category_id = c.id
                     WHERE ";
 
-            // If it's a monthly report (date is first day of month)
-            if (date('d', strtotime($date)) === '01') {
+            // Whole month only for the monthly report; a daily report on the 1st is still one day.
+            if ($reportType === 'monthly') {
                 $sql .= "DATE_FORMAT(o.created_at, '%Y-%m') = DATE_FORMAT(:date, '%Y-%m')";
             } else {
                 // For daily report

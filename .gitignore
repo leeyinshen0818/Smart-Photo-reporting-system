@@ -1,0 +1,22 @@
+# Local machine config (may contain credentials)
+config.local.php
+
+# Database dumps and backups (setup script below stays tracked)
+*.sql
+!database/quick_products.sql
+backups/
+backup/
+*.bak
+
+# Logs
+*.log
+logs/
+
+# Editor / packaging
+.vscode/
+*.zip
+
+# Local review material and data exports (not part of the app)
+UI_UX_REPORT.md
+ui-audit/
+*.csv

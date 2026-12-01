@@ -202,7 +202,7 @@
     <div class="receipt">
         <div class="receipt-header">
             <div class="shop-title">
-                <img src="/images/logo.png" alt="Smart Photo and Watches Logo">
+                <img src="/Images/logo.png" alt="Smart Photo and Watches Logo">
                 <h2>SMART PHOTO AND WATCHES</h2>
             </div>
             <p>198703050233 (JM0114142-V)</p>
